@@ -15,6 +15,26 @@ Die Firmware läuft auf einem ESP32 und nutzt dessen zwei Kerne parallel (FreeRT
 
 Die Temperatur wird über einen **Pt1000-Widerstandssensor** ermittelt. Aus der gemessenen Spannung wird über eine Callendar-Van-Dusen-Näherung (Konstanten `A`, `B`, `RNULL`) die Temperatur berechnet und anschliessend mit einer aus einer Systemkalibrierung gewonnenen Korrekturfunktion feinjustiert.
 
+**1. Kennlinie des Pt1000-Sensors:**
+
+$$R_{\vartheta} = R_{0} \cdot (1 + a \cdot T + b \cdot T^{2})$$
+
+**2. Brückenspannung der Messbrücke ($R_5 = R_6 = R_7 = 1\,\text{k}\Omega$, $U_{\text{ein}} = 3{,}3\,\text{V}$) und ADC-Umrechnung ($1\,\text{LSB} = 62{,}5\,\mu\text{V}$, Verstärkung $V_U = 7$):**
+
+$$U_{\text{MEAS}} = \frac{\text{ADC}_{\text{Wert}} \cdot 62{,}5\,\mu\text{V}}{7} = R_{\vartheta} \cdot \frac{U_{\text{ein}}}{R_{7} + R_{\vartheta}} - R_{6} \cdot \frac{U_{\text{ein}}}{R_{5} + R_{6}}$$
+
+Aufgelöst nach dem Sensorwiderstand $R_{\vartheta}$:
+
+$$R_{\vartheta} = \frac{R_{7} \cdot \left(U_{\text{MEAS}} + \frac{R_{6} \cdot U_{\text{ein}}}{R_{5} + R_{6}}\right)}{U_{\text{ein}} - U_{\text{MEAS}} - \frac{R_{6} \cdot U_{\text{ein}}}{R_{5} + R_{6}}}$$
+
+**3. Unkorrigierte Temperatur $T_{\text{unadj}}$ (via Mitternachtsformel):**
+
+$$T_{\text{unadj}} = \frac{-a + \sqrt{a^{2} - 4b \left[1 - \left(\frac{R_{7} \cdot \left(U_{\text{MEAS}} + \frac{R_{6} \cdot U_{\text{ein}}}{R_{5} + R_{6}}\right)}{R_{0} \cdot \left(U_{\text{ein}} - U_{\text{MEAS}} - \frac{R_{6} \cdot U_{\text{ein}}}{R_{5} + R_{6}}\right)}\right)\right]}}{2b}$$
+
+**4. Systemkalibrierung (Korrekturfunktion):**
+
+$$T_{\text{adj}} = T_{\text{unadj}} - (-0{,}0079 \cdot T_{\text{unadj}} + 0{,}8069)$$
+
 ### Regelung (Zustandsautomat)
 
 Die Heizpatrone wird über folgende Zustände gesteuert:
@@ -29,6 +49,18 @@ Die Heizpatrone wird über folgende Zustände gesteuert:
 | `STANDBY` | Heizpatrone deaktiviert |
 
 Die Abschalttemperatur beim Aufheizen wird über eine quadratische Näherungsfunktion (`AKONST`, `BKONST`, `CKONST`) so berechnet, dass das thermische Überschwingen der Heizpatrone möglichst genau auf der Solltemperatur landet.
+
+**1. Empirische Überschwingfunktion $\ddot{u}(x)$ in Abhängigkeit von der Ausschalttemperatur $x$:**
+
+$$\ddot{u}(x) = -0{,}0002x^{2} - 0{,}0011x + 5{,}0465$$
+
+**2. Bedingung für die Solltemperatur $T_{\text{Soll}} = x + \ddot{u}(x)$:**
+
+$$0 = -0{,}0002x^{2} + 0{,}9989x + (5{,}0465 - T_{\text{Soll}})$$
+
+**3. Berechnete Ausschalttemperatur $T_{\text{Ausschalt}}$:**
+
+$$T_{\text{Ausschalt}} = \frac{-0{,}9989 + \sqrt{(-0{,}9989)^{2} - 4 \cdot (-0{,}0002) \cdot (5{,}0465 - T_{\text{Soll}})}}{2 \cdot (-0{,}0002)}$$
 
 ### Bedienung
 
